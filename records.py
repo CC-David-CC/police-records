@@ -71,10 +71,7 @@ def records(db, seat, action, data):
         for photo in photos:
             result = db.execute(
                 """INSERT INTO release_photo
-                SELECT r.exercise,r.id,%s,p.id FROM report r JOIN call c ON (c.exercise,c.id)=(r.exercise,r.call)
-                JOIN source s ON (s.exercise,s.id)=(c.exercise,c.source)
-                JOIN webos_helpdesk.incident_photo p ON p.incident=s.incident
-                WHERE r.exercise=%s AND r.id=%s AND p.id=%s""",
+                SELECT exercise,report,%s,id FROM case_photo WHERE exercise=%s AND report=%s AND id=%s""",
                 (release["id"], ex, report, photo),
             )
             require(result.rowcount == 1, "Photo belongs to a different incident.")

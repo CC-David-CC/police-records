@@ -23,3 +23,8 @@ CREATE TABLE release_photo (
  exercise uuid, report integer, release uuid, photo uuid REFERENCES webos_helpdesk.incident_photo(id),
  PRIMARY KEY(exercise,report,release,photo), FOREIGN KEY(exercise,report,release) REFERENCES release
 );
+CREATE VIEW police.case_photo WITH (security_barrier=true) AS
+ SELECT r.exercise,r.id AS report,p.id,p.filename,p.original FROM police.report r
+ JOIN police.call c ON (c.exercise,c.id)=(r.exercise,r.call)
+ JOIN police.source s ON (s.exercise,s.id)=(c.exercise,c.source)
+ JOIN webos_helpdesk.incident_photo p ON p.incident=s.incident;
