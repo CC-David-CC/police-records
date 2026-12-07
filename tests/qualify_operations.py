@@ -47,9 +47,9 @@ def insert_call(db, exercise, title):
 
 def insert_intake(db, exercise, call, resident, state="accepted"):
     return db.execute(
-        """INSERT INTO intake(exercise,call,recipient,display_label,title,location,statement,state)
-        VALUES (%s,%s,%s,%s,'Exercise submission','Library','Training statement',%s) RETURNING id""",
-        (exercise, call, str(uuid4()), resident, state),
+        """INSERT INTO intake(exercise,call,display_label,title,location,statement,source,state)
+        VALUES (%s,%s,%s,'Exercise submission','Library','Training statement','resident',%s) RETURNING id""",
+        (exercise, call, resident, state),
     ).fetchone()["id"]
 
 
@@ -346,6 +346,24 @@ def main():
         )
         assert not records_state(db, training)["operationalRecords"]
         assert len(records_state(db, training)["releases"]) == 2
+        field_call = insert_call(db, ex, "Officer Park field check")
+        db.execute(
+            """INSERT INTO event(exercise,call,actor,kind,detail)
+            VALUES (%s,%s,%s,'Field initiated','Fictional field check')""",
+            (ex, field_call, park["actor"]),
+        )
+        denied(
+            db,
+            lambda: act(
+                db, lee, "Start report", call=field_call, title="Somebody else's call"
+            ),
+            "assigned to you",
+        )
+        field_case = act(
+            db, park, "Start report", call=field_call, title="Field check"
+        )["id"]
+        assert [row["id"] for row in records_state(db, park)["reports"]] == [field_case]
+        assert [row["id"] for row in records_state(db, lee)["reports"]] == [report]
         db.rollback()
     print(
         "PASS custody transfers, role and workspace isolation, release review, exact approved revision, append-only amendment, and legacy training release."
