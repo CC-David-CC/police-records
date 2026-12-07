@@ -1,0 +1,4 @@
+-- Apply with psql -v police_role=your_dedicated_backend_role.
+GRANT SELECT,INSERT ON police.evidence_item,police.custody_event,
+ police.release_draft,police.release_draft_photo,police.release_recipient TO :"police_role";
+GRANT SELECT ON police.officer_case_access,police.case_resident TO :"police_role";

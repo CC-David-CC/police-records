@@ -15,7 +15,26 @@ export function mount(host) {
       const officer = s.role === "officer";
       const callChoices = [
         ["", "Walk-in"],
-        ...s.calls.map((c) => [c.id, "Call " + c.id + " · " + c.title]),
+        ...s.calls
+          .filter(
+            (call) =>
+              !s.operationalRecords ||
+              s.assignments.some(
+                (assignment) =>
+                  assignment.call === call.id &&
+                  s.units.some(
+                    (unit) =>
+                      unit.name === assignment.unit && unit.officer === s.actor,
+                  ),
+              ) ||
+              s.timeline.some(
+                (event) =>
+                  event.call === call.id &&
+                  event.actor === s.actor &&
+                  event.kind === "Field initiated",
+              ),
+          )
+          .map((c) => [c.id, "Call " + c.id + " · " + c.title]),
       ];
       let html = "<h2>Case records</h2>";
       if (officer)
@@ -128,6 +147,55 @@ export function mount(host) {
             .filter((x) => x.report === report.id)
             .map((x) => [x.description]),
         );
+      const hidden = (name, value) =>
+        '<input type="hidden" name="' +
+        esc(name) +
+        '" value="' +
+        esc(value) +
+        '">';
+      const options = (s.officers || [])
+        .filter((seat) => seat.actor !== s.actor)
+        .map((seat) => [seat.actor, seat.actor]);
+      const evidence = (s.evidence || []).filter(
+        (item) => item.report === report.id,
+      );
+      if (officer && report.officer === s.actor)
+        html += form(
+          "Register evidence",
+          input("Evidence label", "label") +
+            input("Description", "description"),
+        );
+      if (evidence.length) html += "<h3>Evidence custody</h3>";
+      for (const item of evidence) {
+        const history = (s.custody || []).filter(
+          (entry) => entry.report === report.id && entry.evidence === item.id,
+        );
+        const holder = history.at(-1);
+        html +=
+          "<h4>" +
+          esc(item.label) +
+          "</h4><p>" +
+          esc(item.description) +
+          "</p>" +
+          table(
+            ["Time", "Action", "Recorded by", "Custodian", "Transfer note"],
+            history.map((entry) => [
+              entry.at,
+              entry.kind,
+              entry.actor,
+              entry.custodian,
+              entry.note,
+            ]),
+          );
+        if (officer && holder?.custodian === s.actor && options.length)
+          html += form(
+            "Transfer evidence",
+            hidden("evidence", item.id) +
+              hidden("custodyVersion", holder.number) +
+              choose("Receiving officer", "custodian", options) +
+              input("Transfer note", "note"),
+          );
+      }
       const text = (label) =>
         "<label>" +
         label +
@@ -158,25 +226,88 @@ export function mount(host) {
           form("Approved", text("Approval note"), "Approve");
       if (["Approved", "Supplement"].includes(latest.kind)) {
         if (officer && report.officer === s.actor)
-          html += form("Supplement", text("Supplement"));
-        if (s.role === "clerk")
           html += form(
-            "Release",
-            input("Recipient", "recipient") +
-              s.photos
-                .filter((x) => x.report === report.id)
-                .map(
-                  (x) =>
-                    '<label><input type="checkbox" name="photos" value="' +
-                    esc(x.id) +
-                    '">Source consulted · ' +
-                    esc(x.filename) +
-                    "</label>",
-                )
-                .join("") +
-              '<label>Public extract · only this text is exported<textarea required maxlength="4000" name="public_text"></textarea></label><button type="button" data-op="copy-narrative">Copy submitted narrative</button><button type="button" data-op="redact">Redact selected text</button>',
-            "Prepare release",
+            "Supplement",
+            text(s.operationalRecords ? "Amendment" : "Supplement"),
+            s.operationalRecords ? "Add amendment" : "Supplement",
           );
+        if (s.role === "clerk") {
+          const residents = (s.recipients || []).filter(
+            (entry) => entry.report === report.id,
+          );
+          const casePhotos = s.photos.filter(
+            (entry) => entry.report === report.id,
+          );
+          const photos = casePhotos
+            .map(
+              (entry) =>
+                '<label><input type="checkbox" name="photos" value="' +
+                esc(entry.id) +
+                '">Source consulted · ' +
+                esc(entry.filename) +
+                "</label>",
+            )
+            .join("");
+          const extract =
+            '<label>Public extract<textarea required maxlength="4000" name="public_text"></textarea></label>' +
+            '<button type="button" data-op="copy-narrative">Copy submitted narrative</button>' +
+            '<button type="button" data-op="redact">Redact selected text</button>';
+          if (!s.operationalRecords) {
+            html += form(
+              "Release",
+              input("Recipient", "recipient") + photos + extract,
+              "Prepare release",
+            );
+          } else if (residents.length) {
+            html += form(
+              "Prepare resident release",
+              choose(
+                "Linked resident intake",
+                "intake",
+                residents.map((entry) => [
+                  entry.intake,
+                  entry.label + " · " + entry.intake,
+                ]),
+              ) +
+                photos +
+                extract,
+              "Prepare release for review",
+            );
+            for (const draft of (s.releaseDrafts || []).filter(
+              (entry) => entry.report === report.id,
+            )) {
+              const current = draft.case_version === latest.number;
+              html +=
+                "<h3>Review release to " +
+                esc(draft.label) +
+                "</h3><p>Approved revision " +
+                esc(draft.revision) +
+                " · intake " +
+                esc(draft.intake) +
+                "</p><pre>" +
+                esc(draft.public_text) +
+                "</pre>";
+              const consulted = casePhotos
+                .filter((entry) => draft.photos.includes(entry.id))
+                .map((entry) => entry.filename);
+              if (consulted.length)
+                html +=
+                  "<p>Sources consulted · " +
+                  esc(consulted.join(", ")) +
+                  "</p>";
+              html += current
+                ? form(
+                    "Publish resident release",
+                    hidden("releaseDraft", draft.id),
+                    "Publish reviewed extract",
+                  )
+                : "<p>The case has changed. Prepare a fresh extract for review.</p>";
+            }
+          } else {
+            html +=
+              "<p>Link a resident intake to this case before preparing a release.</p>";
+          }
+        }
       }
       for (const r of s.releases.filter((x) => x.report === report.id)) {
         html +=
@@ -187,7 +318,7 @@ export function mount(host) {
           "</h3><pre>" +
           esc(r.public_text) +
           "</pre>";
-        if (s.role === "clerk")
+        if (s.role === "clerk" && (!s.operationalRecords || r.intake))
           html +=
             '<button data-op="export" data-id="' +
             esc(r.id) +
