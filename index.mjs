@@ -127,6 +127,8 @@ export function mount(host) {
               .filter((x) => x.call === call.id)
               .map((x) => [x.caller || x.actor, x.at, x.kind, x.detail]),
           );
+      for (const p of (s.incidentPlaces || []).filter(p=>p.report===report.id))
+        html += '<p>Reported mapped place · '+esc(p.label+' · '+p.latitude+', '+p.longitude+' · '+p.revision)+'</p>';
       const vehicleLookups = (s.vehicleLookups || []).filter(entry => entry.report === report.id);
       if (vehicleLookups.length) html += '<h3>Vehicle Registry lookups</h3>' +
         table(['Observed plate', 'Incident time', 'Vehicle identification number', 'Registered business', 'Consulted revision', 'Later changes'],

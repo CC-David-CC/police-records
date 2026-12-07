@@ -79,6 +79,10 @@ def records_state(db, seat):
         "r.report",
     )
     result["operationalRecords"] = named
+    if named:
+        result["incidentPlaces"] = scoped("""SELECT r.id AS report,p.label,p.latitude,p.longitude,p.revision
+            FROM report r JOIN portal.incident_place p ON (r.exercise,r.call)=(p.exercise,p.call)
+            WHERE r.exercise=%s{scope} ORDER BY r.id,p.intake""","r.id")
     if named and db.execute("SELECT to_regclass('vehicle_registry.case_lookup_event') IS NOT NULL AS installed").fetchone()["installed"]:
         visible_reports = [row["id"] for row in result["reports"]]
         db.execute("""INSERT INTO case_vehicle_lookup(exercise,report,event_id,lookup)
