@@ -32,10 +32,12 @@ def act(db, seat, action, **data):
 
 
 def insert_exercise(db, name):
-    return db.execute(
+    exercise = db.execute(
         "INSERT INTO exercise(profile,name) VALUES ('Municipal',%s) RETURNING id",
         (name,),
     ).fetchone()["id"]
+    db.execute("INSERT INTO agency(exercise, mode) VALUES (%s,'training')", (exercise,))
+    return exercise
 
 
 def insert_call(db, exercise, title):
@@ -47,9 +49,9 @@ def insert_call(db, exercise, title):
 
 def insert_intake(db, exercise, call, resident, state="accepted"):
     return db.execute(
-        """INSERT INTO intake(exercise,call,display_label,title,location,statement,source,state)
-        VALUES (%s,%s,%s,'Exercise submission','Library','Training statement','resident',%s) RETURNING id""",
-        (exercise, call, resident, state),
+        """INSERT INTO intake(exercise,call,display_label,title,location,statement,source,state,mutation,payload_sha256)
+        VALUES (%s,%s,%s,'Exercise submission','Library','Training statement','resident',%s,%s,%s) RETURNING id""",
+        (exercise, call, resident, state, uuid4(), bytes(32)),
     ).fetchone()["id"]
 
 
