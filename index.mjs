@@ -127,6 +127,11 @@ export function mount(host) {
               .filter((x) => x.call === call.id)
               .map((x) => [x.caller || x.actor, x.at, x.kind, x.detail]),
           );
+      const vehicleLookups = (s.vehicleLookups || []).filter(entry => entry.report === report.id);
+      if (vehicleLookups.length) html += '<h3>Vehicle Registry lookups</h3>' +
+        table(['Observed plate', 'Incident time', 'Vehicle identification number', 'Registered business', 'Consulted revision', 'Later changes'],
+          vehicleLookups.map(entry => [entry.plate,entry.incident_at,entry.vin || 'No match',entry.holder_label,
+            entry.revision,entry.changes.join(' · ')]));
       if (source)
         html +=
           "<p>Source · " +

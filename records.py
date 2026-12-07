@@ -79,6 +79,21 @@ def records_state(db, seat):
         "r.report",
     )
     result["operationalRecords"] = named
+    if named and db.execute("SELECT to_regclass('vehicle_registry.case_lookup_event') IS NOT NULL AS installed").fetchone()["installed"]:
+        visible_reports = [row["id"] for row in result["reports"]]
+        db.execute("""INSERT INTO case_vehicle_lookup(exercise,report,event_id,lookup)
+            SELECT r.exercise,r.id,e.event_id,e.lookup FROM report r
+            JOIN vehicle_registry.case_lookup_event e ON (e.agency,e.incident)=(r.exercise,r.call)
+            WHERE r.exercise=%s AND r.id=ANY(%s::int[]) ON CONFLICT(event_id) DO NOTHING""",
+            (ex,visible_reports))
+        result["vehicleLookups"] = scoped("""SELECT c.report,e.plate,e.incident_at,e.consulted_at,
+            e.vin,e.holder_label,e.revision,e.event_id,c.received_at,
+            ARRAY(SELECT v.reason FROM vehicle_registry.plate_revision v
+              WHERE (v.agency,v.assignment)=(e.agency,e.assignment) AND v.revision>e.revision
+              ORDER BY v.revision) AS changes
+            FROM case_vehicle_lookup c JOIN vehicle_registry.case_lookup_event e
+            ON (e.agency,e.event_id)=(c.exercise,c.event_id)
+            WHERE c.exercise=%s{scope} ORDER BY e.consulted_at""","c.report")
     if named:
         result["followups"] = scoped(
             """SELECT f.*,r.outcome,r.completed_at FROM case_followup f
