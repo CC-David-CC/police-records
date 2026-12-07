@@ -102,6 +102,18 @@ def main():
             lee, "Register evidence", label="KEY-01", description="Fictional key"
         )["id"]
         assert not records_state(db, park)["reports"]
+        task = dict(followup=str(uuid4()), assignee=park["actor"], instruction="Verify the receipt number")
+        denied(db, lambda: case(lee, "Assign follow-up", **task), "Records supervisor")
+        case(lead, "Assign follow-up", **task)
+        case(lead, "Assign follow-up", **task)
+        assert [row["instruction"] for row in records_state(db, park)["followups"]] == [task["instruction"]]
+        result = dict(followup=task["followup"], outcome="Receipt verified")
+        denied(db, lambda: case(lee, "Complete follow-up", **result), "assigned officer")
+        case(park, "Complete follow-up", **result)
+        case(park, "Complete follow-up", **result)
+        denied(db, lambda: case(park, "Complete follow-up", **{**result,"outcome":"Changed"}), "different result")
+        assert not records_state(db, park)["reports"]
+        assert records_state(db, lead)["followups"][0]["outcome"] == result["outcome"]
         denied(
             db,
             lambda: case(

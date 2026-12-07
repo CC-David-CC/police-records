@@ -10,7 +10,7 @@ An officer can start a call-linked report from an assignment or a field incident
 
 After a supervisor approves the case, a named clerk can choose an accepted intake linked to its call, redact the public extract and prepare it for review. Publishing sends the exact reviewed extract to the selected intake. Consulted photos remain internal. A case amendment invalidates pending drafts and preserves issued releases. Existing exercises with legacy seat codes retain the training release workflow.
 
-Apply `records_ops.sql` after `schema.sql` and the Public Safety Portal intake migration. Apply `records_ops_grants.psql` to the dedicated service role with `psql -v police_role=...`. The service role can read and append custody events.
+Apply `records_ops.sql` after `schema.sql` and the Public Safety Portal intake migration. Apply `records_ops_grants.psql` to the dedicated service role with `psql -v police_role=...`. Then apply `followup.sql` and `followup_grants.psql` in one transaction. A Records supervisor assigns a case review. The assigned officer sees the instruction in My open follow-ups and records its result there. Completing a task ends the case access granted by that task. Dispatch owns field assignments.
 
 ## Fourth normal form review
 
@@ -21,6 +21,8 @@ Apply `records_ops.sql` after `schema.sql` and the Public Safety Portal intake m
 | party | Exercise + report + person label + role | One involvement in this fictional case. Names are exercise labels and do not perform cross-case identity matching. |
 | property | Exercise + report + item description | One distinct training property description. |
 | release | Exercise + report + release ID | Public extract, recipient, clerk, time and exact report revision at release. |
+| case_followup | Exercise + report + task ID | One supervisor request to an identified officer, with the time and instruction. |
+| case_followup_result | Exercise + report + task ID | One result recorded by the assigned officer with its completion time. |
 | evidence_item | Exercise + report + evidence ID | One uniquely labeled item registered to the case. |
 | custody_event | Exercise + report + evidence ID + event number | One registration or transfer with actor, resulting custodian, timestamp and note. |
 | release_draft | Exercise + report + draft ID | One prospective public extract linked to an approved revision and accepted intake. |

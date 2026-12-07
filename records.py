@@ -14,6 +14,8 @@ RECORD_ACTIONS = {
     "Transfer evidence",
     "Prepare resident release",
     "Publish resident release",
+    "Assign follow-up",
+    "Complete follow-up",
 }
 
 RECORD_ROLES = {"officer", "supervisor", "clerk", "instructor"}
@@ -77,6 +79,12 @@ def records_state(db, seat):
         "r.report",
     )
     result["operationalRecords"] = named
+    if named:
+        result["followups"] = scoped(
+            """SELECT f.*,r.outcome,r.completed_at FROM case_followup f
+            LEFT JOIN case_followup_result r USING(exercise,report,id)
+            WHERE f.exercise=%s{scope} ORDER BY f.assigned_at,f.id""", "f.report",
+        )
     result["officers"] = rows(
         "SELECT actor FROM seat WHERE exercise=%s AND role='officer' ORDER BY actor"
     )
@@ -277,13 +285,30 @@ def records(db, seat, action, data):
     require(role in RECORD_ROLES, "A Records desk is required.")
     report = data.get("report")
     base = (ex, report)
+    if action == "Complete follow-up":
+        require(named and role == "officer", "A named officer desk is required.")
+        task = base + (field(data, "followup", 36),)
+        outcome = field(data, "outcome")
+        require(db.execute(
+            """SELECT 1 FROM case_followup WHERE exercise=%s AND report=%s
+            AND id=%s AND assigned_to=%s""", task + (actor,),
+        ).fetchone(), "Only the assigned officer may complete this follow-up.")
+        db.execute(
+            """INSERT INTO case_followup_result(exercise,report,id,outcome)
+            VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING""", task + (outcome,),
+        )
+        require(db.execute(
+            "SELECT outcome FROM case_followup_result WHERE exercise=%s AND report=%s AND id=%s",
+            task,
+        ).fetchone()["outcome"] == outcome, "This follow-up already has a different result.")
+        return
     if named and role == "officer":
         require(
             db.execute(
                 "SELECT 1 FROM officer_case_access WHERE exercise=%s AND report=%s AND actor=%s",
                 base + (actor,),
             ).fetchone(),
-            "Case access is limited to the originating officer and current custodians.",
+            "Case access is limited to the originating officer, current custodians and officers with open follow-ups.",
         )
     previous = db.execute(
         "SELECT v.*,r.officer FROM revision v JOIN report r ON (v.exercise,v.report)=(r.exercise,r.id) WHERE v.exercise=%s AND v.report=%s ORDER BY number DESC LIMIT 1",
@@ -296,6 +321,18 @@ def records(db, seat, action, data):
     kind = previous["kind"]
     owner = previous["officer"] == actor and role == "officer"
     editable = owner and kind in ("Returned", "Draft")
+    if action == "Assign follow-up":
+        require(named and role == "supervisor", "A Records supervisor must assign case follow-up.")
+        recipient, instruction = field(data, "assignee"), field(data, "instruction")
+        require(db.execute("SELECT 1 FROM seat WHERE exercise=%s AND actor=%s AND role='officer'",
+                           (ex, recipient)).fetchone(), "Choose an officer in this agency.")
+        task = base + (field(data, "followup", 36),)
+        db.execute("""INSERT INTO case_followup(exercise,report,id,assigned_by,assigned_to,instruction)
+                   VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""", task + (actor,recipient,instruction))
+        require(db.execute("""SELECT 1 FROM case_followup WHERE exercise=%s AND report=%s AND id=%s
+                           AND assigned_by=%s AND assigned_to=%s AND instruction=%s""",
+                           task + (actor,recipient,instruction)).fetchone(), "This follow-up already exists with different details.")
+        return
     if action in ("Register evidence", "Transfer evidence"):
         return evidence_command(db, base, actor, role, owner, action, data)
     if action in ("Prepare resident release", "Publish resident release"):

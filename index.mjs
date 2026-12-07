@@ -37,6 +37,12 @@ export function mount(host) {
           .map((c) => [c.id, "Call " + c.id + " · " + c.title]),
       ];
       let html = "<h2>Case records</h2>";
+      if (s.operationalRecords && officer) {
+        const pending = s.followups.filter(task => task.assigned_to === s.actor && !task.completed_at);
+        html += "<h3>My open follow-ups</h3>" + (pending.length
+          ? table(["Case", "Requested by", "Next action"], pending.map(task => [task.report, task.assigned_by, task.instruction]))
+          : "<p>No open follow-ups.</p>");
+      }
       if (officer)
         html +=
           "<h3>My assignments</h3>" +
@@ -156,6 +162,23 @@ export function mount(host) {
       const options = (s.officers || [])
         .filter((seat) => seat.actor !== s.actor)
         .map((seat) => [seat.actor, seat.actor]);
+      if (s.operationalRecords) {
+        const tasks = s.followups.filter(task => task.report === report.id);
+        if (tasks.length) html += "<h3>Case follow-ups</h3>" + table(
+          ["Requested at", "Requested by", "Responsible officer", "Action", "Result", "Completed at"],
+          tasks.map(task => [task.assigned_at, task.assigned_by, task.assigned_to, task.instruction,
+            task.outcome ?? "Outstanding", task.completed_at]),
+        );
+        if (s.role === "supervisor") {
+          html += form("Assign follow-up", hidden("followup", crypto.randomUUID()) +
+            choose("Responsible officer", "assignee", s.officers.map(seat => [seat.actor, seat.actor])) +
+            input("Action required", "instruction"));
+        }
+        const mine = tasks.filter(task => officer && task.assigned_to === s.actor && !task.completed_at);
+        if (mine.length) html += form("Complete follow-up",
+          choose("Outstanding action", "followup", mine.map(task => [task.id, task.instruction])) +
+          input("Result", "outcome"));
+      }
       const evidence = (s.evidence || []).filter(
         (item) => item.report === report.id,
       );

@@ -1,0 +1,1 @@
+GRANT SELECT,INSERT ON police.case_followup,police.case_followup_result TO :"police_role";
